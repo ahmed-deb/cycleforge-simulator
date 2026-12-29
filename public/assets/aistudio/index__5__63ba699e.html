@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CycleForge: combined cycle control room</title><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Sora:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#1A2E40;--soft:#2C3E50;--lg:#BDC3C7;--mg:#7F8C8D;--vl:#ECECEC;--teal:#1ABC9C;--or:#F39C12;--gr:#27AE60}
+*{box-sizing:border-box}body{margin:0 auto;max-width:1280px;padding:0 16px 32px;background:var(--navy);color:var(--vl);font:14px/1.5 Inter,system-ui,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:18px 0;flex-wrap:wrap}header svg{width:42px}
+h1{font:700 26px Sora,system-ui,sans-serif;margin:0;letter-spacing:-.02em}header p{margin:0;color:var(--lg)}
+#pill{margin-left:auto;padding:5px 16px;border-radius:99px;background:var(--mg);color:var(--navy);font-weight:600}
+h2,h3{font-family:Sora,system-ui,sans-serif;margin:8px 0}
+.p,dialog{background:var(--soft);border:1px solid #7F8C8D55;border-radius:14px;padding:14px;margin:10px 0;color:var(--vl)}
+#kpi,#ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+#kpi{background:none;border:0;padding:0}#kpi div{background:var(--soft);border-radius:12px;padding:10px 14px;border-left:4px solid var(--teal);color:var(--lg)}
+#kpi b{display:block;font:600 22px Sora,system-ui,sans-serif;color:var(--vl);font-variant-numeric:tabular-nums}
+nav{display:flex;flex-wrap:wrap;gap:6px}
+button{font:500 13px Inter,system-ui,sans-serif;padding:8px 14px;margin:2px;border-radius:8px;border:1px solid #7F8C8D;background:var(--navy);color:var(--vl);cursor:pointer}
+button:hover{border-color:var(--teal);background:var(--teal);color:var(--navy)}:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+[data-o=start]{background:var(--gr);border-color:var(--gr);color:var(--navy);font-weight:600}
+label{display:block;color:var(--lg)}input{accent-color:var(--teal)}input[type=range]{width:100%}
+.wrap{overflow-x:auto}svg{width:100%;font-size:12px}#pfd{min-width:860px}text{text-anchor:middle;fill:#1A2E40}
+#pfd text{fill:var(--vl);paint-order:stroke;stroke:#2C3E50;stroke-width:3}#pfd .val{fill:var(--teal);font:600 12px monospace}
+.n{cursor:pointer}.n .hit{fill:transparent;stroke:none}.sym{fill:#7F8C8D;stroke:#ECECEC;stroke-width:1.5}.n:hover .sym,.n:focus .sym{stroke:var(--teal);stroke-width:3}.n.bad .sym{fill:var(--or);stroke:var(--or)}
+.f{fill:none;stroke-width:5;stroke-dasharray:3 11;stroke-linecap:round;animation:m 1s linear infinite}.off{animation:none;opacity:.2}
+@keyframes m{to{stroke-dashoffset:-14}}@media(prefers-reduced-motion:reduce){.f{animation:none}}
+.air{stroke:#BDC3C7}.gas{stroke:#F39C12}.steam{stroke:#ECECEC}.water{stroke:#1ABC9C}.elec{stroke:#27AE60}
+#dc .air,#dc .steam{stroke:#7F8C8D}#dc .elec{stroke:#1A2E40}
+#al div{background:var(--or);color:var(--navy);font-weight:600;padding:6px 12px;margin:4px 0;border-radius:8px}
+.g{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.g.w{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}.g>div{height:220px}#jr{max-height:140px;overflow:auto;margin:0;color:var(--lg)}
+dialog{width:min(1100px,98vw)}dialog::backdrop{background:#1A2E40cc}table{border-collapse:collapse;width:100%}
+</style></head><body>
+<header><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 4a16 16 0 0 1 16 16h-7a9 9 0 0 0-9-9z" fill="#1ABC9C"/><path d="M20 36A16 16 0 0 1 4 20h7a9 9 0 0 0 9 9z" fill="#F39C12"/><circle cx="20" cy="20" r="4" fill="#27AE60"/></svg><div><h1>CycleForge</h1><p>Combined cycle control room. Select equipment to see inside.</p></div><span id="pill" role="status"></span></header>
+<div id="op" class="p"></div><div id="kpi" class="p"></div><div id="al" aria-live="polite"></div>
+<nav><button data-i="gt">Gas turbine</button><button data-i="hrsg">HRSG</button><button data-i="st">Steam turbine</button><button data-i="acc">ACC</button><button data-i="hv">Single-line diagram</button></nav><div class="p wrap"><svg id="pfd" viewBox="0 0 1000 500"></svg>
+Flows: gray air, orange gas, white steam, teal water, green power.</div>
+<div class="p g"><div id="g1"></div><div id="g2"></div><div id="g3"></div></div><div id="ctl" class="p"></div><div class="p g w"><div id="t1"></div><div id="t2"></div></div><div class="p"><h3>Alarm journal</h3><pre id="jr"></pre></div>
+<dialog id="dlg"><form method="dialog"><button>Close</button></form><h2 id="dt"></h2><div class="wrap" id="dc"></div><div id="ds"></div></dialog>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),cl=(v,a,b)=>Math.min(b,Math.max(a,v)),f=(v,d=0)=>v.toFixed(d);
+const S={ta:25,load:85,duct:0,fans:30,spd:90,gf:50,df:0,dv:0,ph:0},T={chill:false,anti:false,bypass:false,pump:false,vac:false,gcbGT:true,gcbST:true};
+let trip={},lvl=[0,0,0],last=85,R={};
+let O=null;
+// plant model
+function inlet(){let t=S.ta;if(T.chill&&t>15)t=Math.max(10,t-15);if(T.anti&&S.ta<5)t+=5;return t}
+const cap=()=>300*(1-.007*(inlet()-15)),eta=L=>.39*(1-.0015*(inlet()-15))*(1-.7*(1-L)**2),fuelAt=L=>cap()*L/(eta(L)*50);
+function solve(){
+const ti=inlet(),L=S.load/100,run=!trip.gt&&(!O||O.fire),on=run&&T.gcbGT;
+const gt=on?cap()*L:0,fuel=!run?0:on?fuelAt(L):3,duct=on?S.duct:0;
+const mex=run?650*(1-.004*(ti-15))*(on?.6+.4*L:.55):O?O.rpm/3000*350:0;
+const tex=run?(on?610+.6*(ti-15)-60*(1-L)**2:380):S.ta;
+const tfire=tex+(duct?duct*5e4/(mex*1.15):0),Q=mex*1.1*Math.max(0,tfire-90)/1000*(O?O.warm:1);
+const m=[Q*.21,Q*.05,Q*.04],steam=m[0]+m[1]+m[2];
+const stOn=!trip.st&&!T.bypass&&T.gcbST&&Q>100;
+const air=Math.max(.08,(S.fans/30*S.spd/100)**.6),Qc=Q*(stOn?.63:.97),tc=S.ta+Qc/235*25/air;
+let p=Math.max(5,.133322*10**(8.07131-1730.63/(233.426+Math.min(tc,100)))+(T.vac?8:0));
+if(O)p+=(101-p)*(1-O.vac);
+const st=(O?O.stl:1)*(stOn?Q*.37*(1-Math.max(0,p-10)*.006):0);
+const fan=S.fans*(S.spd/100)**3*.12,aux=4+.012*(gt+st)+fan+(T.chill&&S.ta>15?4:0)+(T.anti&&S.ta<5?1:0);
+const net=(gt+st)*.996-aux,heat=50*(fuel+duct),eff=heat&&net>0?net/heat:0;
+R={ti,gt,st,fuel,duct,mex,tex,tfire,Q,m,steam,tc,p,fan,aux,net,eff,hr:eff?3600/eff:0,hp:Math.max(run?5:0,12.5*m[0]/78),stack:run?90+(duct?5:0):S.ta,air:run?mex-fuel:0}}
+function step(){
+if(S.gf<47.5||S.gf>51.5)trip.gt=trip.st=true;
+solve();
+if(R.p>50&&(!O||O.stl>0))trip.st=true;
+lvl=lvl.map((v,i)=>{v+=(S.load-last)*1.5;return cl(T.pump&&!trip.gt?v-12*(1+i*.2):v*.85+(Math.random()-.5)*6,-400,400)});
+if(O&&!O.done.fw)lvl=[-220,-220,-220];
+last=S.load;
+if(lvl.some(v=>v<-300))trip.gt=trip.st=true;
+solve();draw()}
+// controls
+const sl=[['ta','Ambient temperature','°C',-20,50,1],['load','GT load','%',30,100,1],['fuel','GT fuel flow','kg/s',4,19,.1],['duct','HRSG duct firing fuel','kg/s',0,4,.1],['fans','ACC fan cells running','',0,30,1],['spd','ACC fan speed','%',20,110,1],['gf','Grid frequency','Hz',47,52,.05],['df','Generator slip Δf','Hz',-.5,.5,.01],['dv','Voltage mismatch ΔV','%',-10,10,.5],['ph','Phase angle','°',-180,180,1]];
+const tg={chill:'Inlet chiller',anti:'Anti-icing',bypass:'Steam bypass',pump:'Feedwater pump fault',vac:'Air extraction fault'};
+$('#ctl').innerHTML=sl.map(([k,n,u,a,b,s])=>`<label>${n}: <b id="v_${k}"></b> ${u}<input type="range" id="${k}" min="${a}" max="${b}" step="${s}"></label>`).join('')+'<div style="grid-column:1/-1">'+Object.entries(tg).map(([k,n])=>`<label style="display:inline-block;margin-right:14px"><input type="checkbox" data-t="${k}"> ${n}</label>`).join('')+'<br><button data-b="gcbGT"></button><button data-b="gcbST"></button><button id="rs">Reset trips</button></div>';
+$('#ctl').oninput=e=>{const t=e.target;if(t.dataset.t)T[t.dataset.t]=t.checked;else if(t.id=='fuel'){let a=.3,b=1;for(let i=0;i<30;i++){const c=(a+b)/2;fuelAt(c)<+t.value?a=c:b=c}S.load=Math.round(a*100)}else S[t.id]=+t.value;solve();draw()};
+let note='';
+$('#ctl').onclick=e=>{const k=e.target.dataset.b;if(k){note='';if(T[k])T[k]=false;else if(Math.abs(S.df)<=.1&&Math.abs(S.dv)<=5&&Math.abs(S.ph)<=10&&!trip[k=='gcbGT'?'gt':'st'])T[k]=true;else note='Breaker close blocked: need |Δf| ≤ 0.1 Hz, |ΔV| ≤ 5 %, |phase| ≤ 10° and no unit trip';step()}
+if(e.target.id=='rs'){trip={};T.pump=false;lvl=[0,0,0];T.gcbGT=T.gcbST=false;note='Trips reset. Close the breakers to resynchronize.';step()}};
+// diagram: id,label,x,y
+const N=[['filter','Air filters',10,30],['chiller','Chiller / anti-ice',120,30],['gt','Compressor',230,30],['gt2','Combustor',340,30],['gt3','GT expander',450,30],['hrsg','HRSG',620,30],['stack','Stack',870,30],
+['st','Steam turbine',620,160],['acc','ACC',870,160],['tank','Condensate tank',870,260],['da','Deaerator',740,260],['fwp','Feedwater pumps',620,260],['cw','Cooling water',490,260],
+['gen','GT generator',450,160],['gcb','GT breaker',340,160],['gsu','GT step-up',230,160],['gen2','ST generator',450,350],['gcb2','ST breaker',340,350],['gsu2','ST step-up',230,350],['hv','400 kV substation',60,260],['uat','Aux transformers',230,430],['mv','MV/LV switchgear',370,430],['ups','UPS / DC battery',510,430]];
+const P=[['air','M110 55H120M220 55H230'],['air','M330 55H340'],['gas','M440 55H450M550 55H620'],['gas','M720 55H870'],['steam','M670 80V160'],['steam','M720 185H870'],['water','M920 210V260'],['water','M870 285H840'],['water','M740 285H720'],['water','M670 260V210H700V80'],
+['elec','M500 80V160'],['elec','M450 185H440M340 185H330'],['elec','M230 185H110V260'],['elec','M640 210V375H550'],['elec','M450 375H440M340 375H330'],['elec','M230 375H110V310'],['elec','M280 210V430M330 455H370M470 455H510']];
+const po=d=>`<polygon points="${d}"/>`,ci=(x,y,r)=>`<circle cx="${x}" cy="${y}" r="${r}"/>`,rc=(x,y,w,h,r=0)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/>`,pa=d=>`<path d="${d}" fill="none"/>`;
+const gen_=ci(50,25,25)+pa('M35 25q7-14 15 0t15 0'),brk=rc(30,5,40,40),trf=ci(38,25,22)+ci(62,25,22),pmp=ci(50,25,23)+pa('M39 5L73 25L39 45'),box=rc(0,0,100,50,3);
+const SY={filter:box+pa('M10 0l20 50l20-50l20 50l20-50'),chiller:box+pa('M10 25h15l8-15l12 30l12-30l12 30l8-15h13'),gt:po('0,0 100,12 100,38 0,50'),gt2:ci(50,25,25)+pa('M50 8q18 20 0 33q-18-13 0-33'),gt3:po('0,12 100,0 100,50 0,38'),hrsg:box+pa('M20 5v40M35 5v40M50 5v40M65 5v40M80 5v40'),stack:po('32,50 40,-5 60,-5 68,50'),st:po('0,17 30,8 30,42 0,33')+po('32,13 62,4 62,46 32,37')+po('64,9 100,0 100,50 64,41'),acc:po('0,36 50,0 100,36')+ci(28,45,9)+ci(72,45,9),tank:rc(0,5,100,40,20),da:ci(50,13,13)+rc(0,22,100,28,14),fwp:pmp,cw:pmp,gen:gen_,gen2:gen_,gcb:brk,gcb2:brk,gsu:trf,gsu2:trf,uat:trf,hv:pa('M0 10H100M0 25H100M0 40H100M20 0V50M80 0V50'),mv:box+pa('M10 15H90M25 15v25M50 15v25M75 15v25'),ups:box+pa('M30 12v26M42 18v14M56 12v26M68 18v14')};
+$('#pfd').innerHTML=P.map(([c,d],i)=>`<path d="${d}" fill="none" stroke="#1A2E40" stroke-width="9"/><path id="p${i}" class="f ${c}" d="${d}"/>`).join('')+N.map(([i,n,x,y])=>`<g class="n" tabindex="0" role="button" aria-label="${n}" data-i="${i}" transform="translate(${x} ${y})"><rect class="hit" width="100" height="50"/><g class="sym">${SY[i]}</g><text x="50" y="-6">${n}</text><text class="val" id="s_${i}" x="50" y="64"></text></g>`).join('');
+// SCADA mimic symbols. White = open/running/open breaker, dark = closed/stopped; breakers: dark = closed.
+const tx=(x,y,s,z=11)=>`<text x="${x}" y="${y}" style="font-size:${z}px">${s}</text>`;
+const ln=(d,c)=>`<path d="${d}" fill="none" class="${c}" stroke-width="2.5"/>`;
+const fl=on=>on?'#fff':'#2C3E50',S_='stroke="#1A2E40" stroke-width="1.5"';
+const vv=(x,y,tag,on)=>`<path d="M${x-9} ${y-7}L${x+9} ${y+7}V${y-7}L${x-9} ${y+7}Z" fill="${fl(on)}" ${S_}/>`+tx(x,y+19,tag,9);
+const pu=(x,y,tag,on)=>`<circle cx="${x}" cy="${y}" r="12" fill="${fl(on)}" ${S_}/><path d="M${x-6} ${y-10}L${x+12} ${y}L${x-6} ${y+10}" fill="none" ${S_}/>`+tx(x,y+25,tag,9);
+const it=(x,y,tag,val)=>`<circle cx="${x}" cy="${y}" r="14" fill="#ECECEC" ${S_}/>`+tx(x,y+3,tag,8)+`<rect x="${x-35}" y="${y+16}" width="70" height="15" fill="#1A2E40"/><text x="${x}" y="${y+27}" style="fill:#fff;font:11px monospace">${val}</text>`;
+const bx=(x,y,w,h,s)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#ECECEC" ${S_}/>`+tx(x+w/2,y+h/2+4,s,10);
+const trap=(x,y,w,a,b,s)=>`<path d="M${x} ${y-a/2}L${x+w} ${y-b/2}V${y+b/2}L${x} ${y+a/2}Z" fill="#BDC3C7" ${S_}/>`+tx(x+w/2,y+4,s,10);
+const gn=(x,y,s)=>`<circle cx="${x}" cy="${y}" r="20" fill="#ECECEC" ${S_}/>`+tx(x,y+4,s);
+const coil=(x,y,s)=>ln(`M${x} ${y}v12l20 8l-20 14l20 14l-20 14l20 14l-20 8v12`,'water')+tx(x+10,y+112,s,9);
+const sv=b=>`<svg viewBox="0 0 900 380" style="min-width:760px;background:#ECECEC">${b}</svg>`;
+const mst=()=>f(Math.min(565,R.tfire-30))+' °C';
+const mGT=()=>{const on=R.fuel>0,x=R.mex/650;return sv(
+ln('M20 180H250M330 150V100H390M450 100H470V150M550 180H640V300H880','air')+bx(40,120,30,120,'')+tx(55,110,'FIL-101')+bx(110,120,35,120,'')+tx(128,110,'E-102')+
+trap(210,180,130,130,60,'C-101')+bx(390,75,60,50,'CC-101')+trap(440,180,120,60,130,'T-101')+ln('M340 180H440M560 180H670','elec')+gn(690,180,'G1')+
+ln('M300 30H420V75','gas')+vv(350,30,'FCV-101',on)+it(470,35,'FT-101',f(R.fuel,1)+' kg/s')+
+it(90,290,'PDT-101',f(.9*x*x,2)+' kPa')+it(175,290,'TT-102',f(R.ti,1)+' °C')+it(350,290,'PT-103',f(1+16.5*x*(on?1:0),1)+' bar')+it(580,290,'TT-104',f(R.tex)+' °C')+it(730,250,'JT-101',f(R.gt,1)+' MW')+it(830,230,'FT-105',f(R.mex)+' kg/s')+tx(800,320,'To HRSG'))};
+const mHR=()=>{const on=R.steam>0,pm=!T.pump&&!trip.gt,c=['HPSH/RH','HPEVAP','HPECO2','IPSH/EV','LPSH','ECO1','LPEVAP','LPECO'];
+return sv(`<path d="M80 200H820V320H80Z" fill="#BDC3C7" ${S_}/>`+c.map((s,i)=>coil(115+i*90,200,s)).join('')+
+['HP','IP','LP'].map((n,i)=>{const x=[205,385,655][i],h=cl(22+lvl[i]/20,2,42);return `<rect x="${x-50}" y="70" width="100" height="44" rx="22" fill="#ECECEC" ${S_}/><rect x="${x-35}" y="${114-h}" width="70" height="${h-1}" fill="#1ABC9C" opacity=".55"/>`+tx(x,96,n+' drum')+ln(`M${x} 114V200`,'water')+ln(`M${x} 70V45H${x+60}`,'steam')+vv(x+35,45,'MOV-'+n,on)+it(x-75,75,'LT-'+n,f(lvl[i])+' mm')+vv(x,150,'LCV-'+n,pm)}).join('')+
+it(120,30,'TT-201',mst())+it(315,30,'PT-201',f(R.hp,1)+' MPa')+it(495,30,'FT-201',f(R.steam)+' kg/s')+it(40,230,'TT-202',f(R.tfire)+' °C')+it(860,230,'TT-203',f(R.stack)+' °C')+
+ln('M80 345H30V260H80','gas')+vv(50,345,'FCV-201',R.duct>0)+pu(770,355,'P-201A',pm)+pu(715,355,'P-201B standby',false)+ln('M758 355H730','water')+bx(820,340,70,30,'DA-201')+ln('M820 355H782','water'))};
+const mST=()=>{const on=R.st>0,by=!on&&R.steam>0;return sv(
+ln('M20 120H150M230 130V60H330V130M410 140V90H450V140M560 210V300H700','steam')+vv(70,120,'MSV-301',on)+vv(125,120,'CV-301',on)+
+trap(150,160,80,50,100,'HP')+trap(330,160,80,70,120,'IP')+trap(450,160,110,80,180,'LP')+bx(245,45,70,30,'Reheater')+ln('M230 160H330M410 160H450M560 160H640','elec')+gn(660,160,'G2')+
+ln('M40 120V300H560','steam')+vv(180,300,'PCV-302 bypass',by)+bx(330,285,50,30,'DSH')+ln('M355 240V285','water')+vv(355,250,'TCV-303',by)+tx(750,304,'To ACC')+
+it(45,45,'PT-301',f(R.hp,1)+' MPa')+it(125,45,'TT-301',mst())+it(660,45,'JT-302',f(R.st,1)+' MW')+it(760,150,'ST-301',on?f(S.gf*60)+' rpm':'0 rpm')+it(510,320,'PT-304',f(R.p,1)+' kPa'))};
+const mAC=()=>sv(ln('M20 40H840','steam')+tx(80,28,'Exhaust steam header')+[0,1,2,3,4,5].map(i=>{const x=110+i*130;return ln(`M${x} 40L${x-45} 150M${x} 40L${x+45} 150`,'steam')+ln(`M${x-45} 150H${x+45}`,'water')+[0,1,2,3,4].map(j=>`<circle cx="${x-44+j*22}" cy="175" r="9" fill="${fl(i*5+j<S.fans)}" ${S_}/>`).join('')+tx(x,202,'Street '+(i+1))}).join('')+
+ln('M65 150V290H360','water')+bx(360,260,130,60,'TK-401 condensate')+ln('M490 290H720','water')+pu(580,290,'CEP-401A',R.steam>0)+pu(640,330,'CEP-401B standby',false)+tx(760,295,'To DA-201')+
+ln('M840 40V250','steam')+pu(840,265,'VP-401 vacuum',!T.vac)+it(230,230,'PT-401',f(R.p,1)+' kPa')+it(320,330,'TT-402',f(R.tc,1)+' °C')+it(110,330,'TT-403',S.ta+' °C amb')+it(520,330,'FT-404',f(R.steam)+' kg/s')+it(750,230,'SC-401',S.spd+' %')+it(440,210,'JT-405',f(R.fan,1)+' MW'));
+const br=(x,y,t,c)=>`<rect x="${x-10}" y="${y-10}" width="20" height="20" fill="${c?'#1A2E40':'#fff'}" ${S_}/>`+tx(x+38,y+4,t,9);
+const tr=(x,y,t)=>`<circle cx="${x}" cy="${y-9}" r="14" fill="none" ${S_}/><circle cx="${x}" cy="${y+9}" r="14" fill="none" ${S_}/>`+tx(x+45,y+4,t,9);
+const mEL=()=>sv(ln('M40 30H860','elec')+tx(100,20,'400 kV bus')+[[200,'T1 GSU','52G1','G1',T.gcbGT,R.gt,19],[650,'T2 GSU','52G2','G2',T.gcbST,R.st,15.75]].map(([x,t,b,g,c,p,kv])=>ln(`M${x} 30V285`,'elec')+br(x,55,'52H',true)+tr(x,110,t)+br(x,200,b,c)+gn(x,300,g)+tx(x,340,kv+' kV, '+f(p,1)+' MW')+bx(x-105,285,60,30,'AVR')+ln(`M${x-45} 300H${x-20}`,'elec')).join('')+
+ln('M200 165H360V220M300 250H580','elec')+tr(360,205,'UAT')+br(360,240,'52A',true)+tx(510,243,'6.6 kV MV bus')+ln('M450 250V330H580','elec')+tr(450,285,'LVT')+tx(545,323,'400 V LV')+bx(520,345,90,28,'UPS + 220 V DC')+ln('M565 330V345','elec')+
+it(420,70,'JT-501',f(R.net,1)+' MW')+it(520,70,'ST-501',f(S.gf,2)+' Hz')+it(75,160,'SYN-25',S.df+' Hz')+it(75,220,'PHA-25',S.ph+'°')+it(775,160,'VDT-25',S.dv+' %')+it(775,220,'JT-502',f(R.aux,1)+' MW'));
+const M={gt:['Gas turbine P&ID',mGT,'Limits: exhaust 650 °C, filter ΔP 1.5 kPa'],hrsg:['HRSG and feedwater P&ID',mHR,'Drum level ±200 mm alarm, −300 mm trip'],st:['Steam turbine and bypass P&ID',mST,'Exhaust pressure 25 kPa alarm, 50 kPa trip'],acc:['Air-cooled condenser P&ID',mAC,'5 kPa minimum backpressure'],el:['Electrical single-line diagram',mEL,'Sync window: 0.1 Hz, 5 %, 10°. Frequency trip 47.5 / 51.5 Hz']};
+const key=i=>/^(gt[23]?|filter|chiller)$/.test(i)?'gt':/^(hrsg|stack|da|fwp)$/.test(i)?'hrsg':i=='st'?'st':/^(acc|tank|cw)$/.test(i)?'acc':'el';
+let open='';
+function show(){const[t,m,lim]=M[key(open)];$('#dt').textContent=t;const w=$('#dc').scrollLeft;$('#dc').innerHTML=m();$('#dc').scrollLeft=w;$('#ds').innerHTML=`<p>${lim}. White valve or pump: open or running. Dark: closed or stopped. Breakers: dark is closed.</p>`}
+const pick=e=>{const g=e.target.closest('.n');if(g){open=g.dataset.i;show();$('#dlg').showModal()}};
+document.querySelector('nav').onclick=e=>{if(e.target.dataset.i){open=e.target.dataset.i;show();$('#dlg').showModal()}};$('#pfd').onclick=pick;$('#pfd').onkeydown=e=>{if(e.key=='Enter'||e.key==' '){e.preventDefault();pick(e)}};
+$('#dlg').onclose=()=>open='';
+function draw(){
+const k=[['Net power',f(R.net,1)+' MW'],['GT / ST',f(R.gt)+' / '+f(R.st)+' MW'],['Net efficiency (LHV)',f(R.eff*100,1)+' %'],['Heat rate',R.hr?f(R.hr)+' kJ/kWh':'–'],['Vacuum (abs)',f(R.p,1)+' kPa'],['Drums HP/IP/LP',lvl.map(v=>f(v)).join('/')+' mm'],['HV bus','400 kV'],['Frequency',f(S.gf,2)+' Hz']];
+$('#kpi').innerHTML=k.map(([n,v])=>`<div>${n}<b>${v}</b></div>`).join('');
+for(const[k] of sl){const v=k=='fuel'?+R.fuel.toFixed(1):S[k];if(k!='fuel'||R.gt)$('#'+k).value=v;$('#v_'+k).textContent=v}
+for(const k of['gcbGT','gcbST'])$(`[data-b=${k}]`).textContent=(T[k]?'Open ':'Close ')+(k=='gcbGT'?'GT':'ST')+' breaker';
+document.querySelectorAll('[data-t=pump]').forEach(c=>c.checked=T.pump);
+const a=[];if(trip.gt)a.push('Gas turbine tripped');if(trip.st)a.push('Steam turbine tripped, steam bypassed');
+if(R.p>25)a.push('High ACC backpressure: steam turbine derated');if(lvl.some(v=>Math.abs(v)>200))a.push('Drum level outside ±200 mm');
+if(S.ta<0&&R.tc<35)a.push('ACC freeze risk: reduce fan speed');if(S.ta<5&&!T.anti)a.push('Icing risk: enable anti-icing');
+if(!O&&(Math.abs(S.df)>.1)||!O&&(Math.abs(S.dv)>5||Math.abs(S.ph)>10))a.push('Synchronization mismatch');if(note)a.push(note);
+$('#al').innerHTML=a.map(x=>`<div>${x}</div>`).join('');
+const txt={gt:f(R.air)+' kg/s',gt2:f(R.fuel,1)+' kg/s fuel',gt3:f(R.tex)+' °C',hrsg:f(R.steam)+' kg/s steam',stack:f(R.stack)+' °C',st:f(R.st)+' MW',acc:f(R.p,1)+' kPa',gen:f(R.gt)+' MW',gen2:f(R.st)+' MW',gcb:T.gcbGT?'Closed':'Open',gcb2:T.gcbST?'Closed':'Open',hv:f(R.net)+' MW',chiller:f(R.ti)+' °C',uat:f(R.aux,1)+' MW'};
+for(const[i] of N){$('#s_'+i).textContent=txt[i]||'';$(`[data-i=${i}]`).classList.toggle('bad',!!(trip.gt&&/^(gt|gen$)/.test(i)||trip.st&&/^(st$|gen2)/.test(i)||i=='acc'&&R.p>25))}
+const g=R.air>0,s=R.steam>0,flow=[g,g,g,g,s,s,s,s,s,s,R.gt,R.gt,R.gt,R.st,R.st,R.st,true];
+flow.forEach((v,i)=>$('#p'+i).classList.toggle('off',!v));
+if(open)show()}
+// trends, gauges and alarm journal
+let H=[],seen=new Set(),J=[];
+const E=window.echarts,ch=E?['g1','g2','g3','t1','t2'].map(i=>E.init($('#'+i),'dark')):[];
+const ga=(n,v,max,u)=>({backgroundColor:'transparent',color:['#1ABC9C'],series:[{type:'gauge',max,radius:'90%',progress:{show:true},axisLabel:{distance:12,fontSize:9},detail:{formatter:'{value} '+u,fontSize:16,offsetCenter:[0,'68%']},title:{offsetCenter:[0,'92%'],fontSize:12},data:[{value:+v.toFixed(1),name:n}]}]});
+const tr_=(names,keys,ax)=>({backgroundColor:'transparent',color:['#1ABC9C','#F39C12','#27AE60'],animation:false,tooltip:{trigger:'axis'},legend:{},grid:{left:45,right:45,top:35,bottom:25},xAxis:{type:'category',data:H.map(h=>h.t)},yAxis:ax,series:names.map((n,i)=>({name:n,type:'line',showSymbol:false,yAxisIndex:ax.length>1?i:0,data:H.map(h=>+h[keys[i]].toFixed(1))}))});
+function trend(){const st=trip.gt||trip.st?['Tripped','#F39C12']:R.gt>0?['Generating','#27AE60']:O?['Starting up','#1ABC9C']:['Offline','#BDC3C7'];$('#pill').textContent=st[0];$('#pill').style.background=st[1];const t=new Date().toLocaleTimeString('en-GB');H.push({t,...R,e:R.eff*100});if(H.length>120)H.shift();
+const now=[...$('#al').children].map(d=>d.textContent);now.filter(m=>!seen.has(m)).forEach(m=>J.unshift(t+'  '+m));[...seen].filter(m=>!now.includes(m)).forEach(m=>J.unshift(t+'  Cleared: '+m));seen=new Set(now);J=J.slice(0,50);$('#jr').textContent=J.join('\n')||'No alarms yet';
+if(!E)return;ch[0].setOption(ga('Net power',R.net,500,'MW'));ch[1].setOption(ga('Efficiency',R.eff*100,70,'%'));ch[2].setOption(ga('Backpressure',R.p,60,'kPa'));
+ch[3].setOption(tr_(['Net MW','GT MW','ST MW'],['net','gt','st'],[{type:'value'}]));ch[4].setOption(tr_(['Efficiency %','Backpressure kPa'],['e','p'],[{type:'value',scale:true},{type:'value',scale:true}]))}
+addEventListener('resize',()=>ch.forEach(c=>c.resize()));
+// operator startup mode
+const need=(c,m)=>c?'':m,d=k=>O.done[k];
+const A=[
+['aux','Energize station auxiliaries',()=>'',()=>{}],
+['cw','Start cooling water and condensate pumps',()=>need(d('aux'),'no auxiliary power'),()=>{}],
+['fw','Start feedwater pumps and fill drums',()=>need(d('cw'),'no cooling water or condensate'),()=>{}],
+['vac','Start ACC fans and air extraction',()=>need(d('cw'),'start condensate pumps first'),()=>{}],
+['purge','Crank GT and purge',()=>need(d('fw')&&d('vac'),'drums and vacuum system must be in service'),()=>O.t=0],
+['ign','Ignite GT and accelerate',()=>need(O.purged,'purge not complete'),()=>O.fire=true],
+['gcb','Close GT breaker',()=>need(O.rpm>=3000,'turbine not at 3000 rpm')||sync(),()=>{T.gcbGT=true;S.load=30}],
+['roll','Roll steam turbine',()=>need(d('gcb')&&O.warm>=.6,'HRSG warm-up below 60 %')||need(R.p<25,'vacuum not established'),()=>{}],
+['gcb2','Close ST breaker',()=>need(O.srpm>=3000,'steam turbine not at speed')||sync(),()=>T.gcbST=true],
+['stl','Load steam turbine and close bypass',()=>need(d('gcb2'),'ST not synchronized'),()=>{}]];
+const sync=()=>need(Math.abs(S.df)<=.1&&Math.abs(S.dv)<=5&&Math.abs(S.ph)<=15,'out of synchronism: check Δf, ΔV and needle at 12 o’clock');
+const say=m=>{O.log=m;};
+function start(){O={rpm:0,srpm:0,fire:false,warm:0,stl:0,vac:0,stress:0,score:100,sec:0,t:-1,purged:false,done:{},log:'Plant is cold. Put it in service in the correct order.'};
+trip={};Object.assign(T,{gcbGT:false,gcbST:false,bypass:false,pump:false,vac:false});Object.assign(S,{load:30,duct:0,fans:30,spd:90,gf:50,df:.3,dv:-7,ph:120});ui();step()}
+function stop(){O=null;trip={};lvl=[0,0,0];T.gcbGT=T.gcbST=true;Object.assign(S,{load:85,df:0,dv:0,ph:0});ui();step()}
+function ui(){$('#ctl').hidden=!!O;
+$('#op').innerHTML=!O?'<button data-o="start">Operator mode: start the plant from cold</button>':`<h3>Control room: cold start</h3><p id="om" role="status"></p><p id="os"></p>${A.map(a=>`<button data-o="${a[0]}">${a[1]}</button>`).join('')}<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center"><svg viewBox="-50 -50 100 100" style="width:120px"><circle r="45" fill="#ECECEC"/><path d="M0 -45v12" stroke="#27AE60" stroke-width="8"/><path id="needle" d="M0 6V-36" stroke="#F39C12" stroke-width="4"/></svg><div>${[['df-','Speed lower'],['df+','Speed raise'],['dv-','Volts lower'],['dv+','Volts raise'],['ld-','GT load −5 %'],['ld+','GT load +5 %']].map(b=>`<button data-o="${b[0]}">${b[1]}</button>`).join('')}<p id="oy"></p></div></div><button data-o="start">Restart</button><button data-o="stop">Leave operator mode</button>`}
+$('#op').onclick=e=>{const k=e.target.dataset.o;if(!k)return;if(k=='start')return start();if(k=='stop')return stop();
+if(trip.gt)return say('Unit tripped. Press Restart.');
+if(k[0]=='d'){const v=k.slice(0,2),n=k[2]=='+'?1:-1;S[v]=+(S[v]+n*(v=='df'?.05:1)).toFixed(2)}
+else if(k[0]=='l'){if(!d('gcb'))return say('Close the GT breaker before loading.');S.load=cl(S.load+(k[2]=='+'?5:-5),30,100)}
+else{const a=A.find(a=>a[0]==k);if(d(k))return say('Already done.');const why=a[2]();if(why){O.score-=5;say('Interlock: '+why+' (−5 points)')}else{O.done[k]=1;a[3]();say('Done: '+a[1])}}step()};
+setInterval(()=>{if(!O)return;S.ph=((S.ph+S.df*18+540)%360)-180;$('#needle').setAttribute('transform',`rotate(${S.ph})`)},100);
+setInterval(()=>{if(!O)return;const up=(k,r,m)=>O[k]=Math.min(m,O[k]+r);
+if(!O.finished&&!trip.gt)O.sec++;
+if(d('vac'))up('vac',.07,1);
+if(d('purge')&&!O.purged){up('rpm',100,700);if(++O.t>=12){O.purged=true;say('Purge complete. Ready to ignite.')}}
+if(O.fire)up('rpm',230,3000);
+if(d('gcb')){up('warm',S.load<=50?.025:.035,1);O.stress=cl(O.stress+(S.load>50&&O.warm<.8?8:-4),0,100);
+if(O.stress>=100){trip.gt=trip.st=true;say('Trip: HRSG thermal stress. Hold GT at 50 % or less until warm-up reaches 80 %.')}}
+if(d('roll'))up('srpm',200,3000);
+if(d('roll')&&!d('gcb2')&&O.srpm>=3000&&!O.ready){O.ready=1;Object.assign(S,{df:-.25,dv:6,ph:-100});say('ST at speed. Synchronize it.')}
+if(d('stl'))up('stl',.05,1);
+if(!O.finished&&O.stl>=1&&S.load>=95&&!trip.st){O.finished=1;say(`Plant at full load in ${O.sec} s. Score ${Math.max(0,O.score)} of 100.`)}
+$('#om').textContent=O.log;
+$('#os').textContent=`Time ${O.sec} s | Score ${O.score} | GT ${f(O.rpm)} rpm | ST ${f(O.srpm)} rpm | HRSG warm-up ${f(O.warm*100)} % | Thermal stress ${O.stress} % | Vacuum ${f(R.p,1)} kPa`;
+$('#oy').textContent=`Synchronizing: Δf ${S.df} Hz, ΔV ${S.dv} %. GT load ${S.load} %. Goal: ST fully loaded and GT at 95 % or more.`;
+A.forEach(a=>$(`[data-o="${a[0]}"]`).style.borderColor=d(a[0])?'#27AE60':'')},1000);
+ui();
+step();trend();setInterval(()=>{step();trend()},1000);
+
+</script></body></html>

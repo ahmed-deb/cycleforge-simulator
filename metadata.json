@@ -1,0 +1,6 @@
+{
+  "name": "CycleForge SCADA Simulator",
+  "description": "SCADA-grade combined-cycle power plant simulator with real-time thermodynamics, animated PFD/P&ID mimics, operator cold-start mode, synchroscope, trips, interlocks, and ECharts trends.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

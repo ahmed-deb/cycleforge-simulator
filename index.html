@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CycleForge SCADA Simulator — Combined-Cycle Control Room</title>
+  <meta name="description" content="SCADA-grade combined-cycle power plant simulator with real-time thermodynamics, animated PFD/P&ID mimics, operator cold-start mode, synchroscope, trips, interlocks, and ECharts trends." />
+  <meta property="og:title" content="CycleForge SCADA Simulator — Combined-Cycle Control Room" />
+  <meta property="og:description" content="Interactive combined-cycle power plant simulator with live PFD & P&ID mimics, GSAP flow animations, ECharts gauges/trends, cold-start operator sequence, and synchroscope." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/scada.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-zone">
+        <svg class="brand-logo" viewBox="0 0 40 40" aria-hidden="true">
+          <circle cx="20" cy="20" r="18" fill="#111A23" stroke="#2A3B4D" stroke-width="1.5" />
+          <path d="M20 6a14 14 0 0 1 14 14h-6a8 8 0 0 0-8-8z" fill="#1ABC9C" />
+          <path d="M20 34A14 14 0 0 1 6 20h6a8 8 0 0 0 8 8z" fill="#F39C12" />
+          <circle cx="20" cy="20" r="4.5" fill="#27AE60" />
+        </svg>
+        <span class="brand-title">CycleForge</span>
+      </div>
+
+      <nav class="topbar-nav" aria-label="Equipment diagrams">
+        <button type="button" class="nav-btn" data-i="gt">Gas turbine</button>
+        <button type="button" class="nav-btn" data-i="hrsg">HRSG</button>
+        <button type="button" class="nav-btn" data-i="st">Steam turbine</button>
+        <button type="button" class="nav-btn" data-i="acc">ACC</button>
+        <button type="button" class="nav-btn" data-i="hv">Single-line</button>
+      </nav>
+
+      <div class="topbar-action">
+        <span id="pill" class="status-pill status-offline" role="status" aria-live="polite">
+          <span class="status-glyph" aria-hidden="true">●</span>
+          <span id="pill-text">Offline</span>
+        </span>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="intro-strip" aria-label="Plant control summary">
+        <p class="intro-copy">Combined-cycle control room. Select any equipment node on the process mimic to inspect its live P&amp;ID diagram.</p>
+        <div class="intro-actions">
+          <button type="button" id="btn-op-toggle" class="btn-primary-op" data-o="start">Operator mode: start from cold</button>
+          <button type="button" id="btn-motion-status" class="btn-ghost" title="Toggle reduced motion preference override">Motion: Auto</button>
+        </div>
+      </section>
+
+      <section id="op" class="panel op-panel" hidden aria-label="Operator cold-start control room"></section>
+
+      <section id="kpi" class="kpi-grid" aria-label="Key plant telemetry"></section>
+
+      <section id="al" class="alarm-strip" aria-live="polite" aria-label="Active plant alarms"></section>
+
+      <section class="panel mimic-panel" aria-label="Process flow diagram mimic">
+        <div class="panel-header">
+          <div>
+            <h2>Process Flow Overview</h2>
+            <p class="panel-sub">Click or press Enter on any unit to open its live P&amp;ID schematic. Flow speed scales dynamically with mass and power flow.</p>
+          </div>
+          <div class="flow-legend" aria-label="Process stream color legend">
+            <span class="legend-item"><i class="swatch swatch-air"></i>Air</span>
+            <span class="legend-item"><i class="swatch swatch-gas"></i>Gas</span>
+            <span class="legend-item"><i class="swatch swatch-steam"></i>Steam</span>
+            <span class="legend-item"><i class="swatch swatch-water"></i>Water</span>
+            <span class="legend-item"><i class="swatch swatch-elec"></i>Power</span>
+          </div>
+        </div>
+        <div class="svg-wrap pfd-stage">
+          <svg id="pfd" viewBox="0 0 1000 500" role="img" aria-label="Combined-cycle power plant process flow diagram"></svg>
+        </div>
+      </section>
+
+      <section class="panel gauges-panel" aria-label="Primary operating gauges">
+        <div class="gauges-grid">
+          <div class="chart-cell">
+            <div id="g1" class="chart-box"></div>
+          </div>
+          <div class="chart-cell">
+            <div id="g2" class="chart-box"></div>
+          </div>
+          <div class="chart-cell">
+            <div id="g3" class="chart-box"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="ctl" class="panel ctl-panel" aria-label="Plant controls and faults"></section>
+
+      <section class="panel trends-panel" aria-label="Historical telemetry trends">
+        <div class="panel-header">
+          <div>
+            <h2>Live Telemetry Trends</h2>
+            <p class="panel-sub">Rolling 120-sample window at 1 s intervals · Metric units (MW, %, kPa, °C, kg/s, mm, Hz)</p>
+          </div>
+          <button type="button" id="btn-clear-trends" class="btn-ghost btn-sm">Clear trends</button>
+        </div>
+        <div class="trends-grid">
+          <div class="chart-cell chart-cell-wide">
+            <div id="t1" class="chart-box chart-box-tall"></div>
+          </div>
+          <div class="chart-cell chart-cell-wide">
+            <div id="t2" class="chart-box chart-box-tall"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel journal-panel" aria-label="Alarm journal">
+        <div class="panel-header">
+          <div>
+            <h3>Alarm Journal</h3>
+            <p class="panel-sub">Timestamped activations and clears (latest 50 entries)</p>
+          </div>
+          <button type="button" id="btn-clear-journal" class="btn-ghost btn-sm">Clear log</button>
+        </div>
+        <pre id="jr" class="journal-log">No alarms yet</pre>
+      </section>
+    </main>
+
+    <footer class="footer-bar">
+      <span>CycleForge Combined-Cycle Simulator</span>
+      <span aria-hidden="true">·</span>
+      <span>Metric SI (MW, kPa, MPa, °C, kg/s, mm, Hz)</span>
+      <span aria-hidden="true">·</span>
+      <span>Sync window: |Δf| ≤ 0.1 Hz · |ΔV| ≤ 5 % · |φ| ≤ 10°</span>
+    </footer>
+  </div>
+
+  <dialog id="dlg" class="pid-dialog" aria-labelledby="dt">
+    <div class="dialog-head">
+      <div>
+        <h2 id="dt"></h2>
+        <p id="dl" class="dialog-limits"></p>
+      </div>
+      <form method="dialog">
+        <button type="submit" class="btn-close">Close</button>
+      </form>
+    </div>
+    <div class="svg-wrap pid-stage" id="dc"></div>
+    <div id="ds" class="dialog-foot"></div>
+  </dialog>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

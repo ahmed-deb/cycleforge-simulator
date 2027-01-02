@@ -22,6 +22,44 @@ export function initCharts() {
 
   charts = els.map((el) => E.init(el, undefined, { renderer: 'canvas' }));
 
+  charts[0].setOption(
+    gaugeBaseOption('Net power', 500, 'MW', [
+      [0.85, '#233344'],
+      [1, 'rgba(39, 174, 96, 0.35)']
+    ])
+  );
+  charts[1].setOption(
+    gaugeBaseOption('Efficiency (LHV)', 70, '%', [
+      [0.5, '#233344'],
+      [0.82, 'rgba(26, 188, 156, 0.35)'],
+      [1, 'rgba(39, 174, 96, 0.45)']
+    ])
+  );
+  charts[2].setOption(
+    gaugeBaseOption('Backpressure', 60, 'kPa', [
+      [25 / 60, 'rgba(26, 188, 156, 0.25)'],
+      [50 / 60, 'rgba(243, 156, 18, 0.42)'],
+      [1, 'rgba(239, 68, 68, 0.55)']
+    ])
+  );
+  charts[3].setOption(
+    trendBaseOption(
+      ['Net MW', 'GT MW', 'ST MW'],
+      [{ type: 'value', name: '' }],
+      ['#1abc9c', '#f39c12', '#27ae60']
+    )
+  );
+  charts[4].setOption(
+    trendBaseOption(
+      ['Efficiency %', 'Backpressure kPa'],
+      [
+        { type: 'value', scale: true },
+        { type: 'value', scale: true }
+      ],
+      ['#1abc9c', '#f39c12']
+    )
+  );
+
   if (!resizeBound) {
     resizeBound = true;
     window.addEventListener('resize', () => {
@@ -31,8 +69,7 @@ export function initCharts() {
   return true;
 }
 
-function gaugeOption(name, value, max, unit, zones) {
-  const safeVal = Number.isFinite(value) ? +value.toFixed(1) : 0;
+function gaugeBaseOption(name, max, unit, zones) {
   return {
     backgroundColor: 'transparent',
     series: [
@@ -99,15 +136,15 @@ function gaugeOption(name, value, max, unit, zones) {
           fontWeight: 600,
           fontFamily: 'JetBrains Mono, monospace',
           color: '#f1f5f9',
-          formatter: () => `${f(safeVal, 1)} ${unit}`
+          formatter: (val) => `${f(Number.isFinite(val) ? val : 0, 1)} ${unit}`
         },
-        data: [{ value: safeVal, name }]
+        data: [{ value: 0, name }]
       }
     ]
   };
 }
 
-function trendOption(names, keys, yAxes, colors) {
+function trendBaseOption(names, yAxes, colors) {
   return {
     backgroundColor: 'transparent',
     color: colors,
@@ -129,7 +166,7 @@ function trendOption(names, keys, yAxes, colors) {
     xAxis: {
       type: 'category',
       boundaryGap: false,
-      data: history.map((h) => h.t),
+      data: [],
       axisLine: { lineStyle: { color: '#233344' } },
       axisLabel: { color: '#64748b', fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }
     },
@@ -146,9 +183,13 @@ function trendOption(names, keys, yAxes, colors) {
       smooth: 0.15,
       lineStyle: { width: 2 },
       yAxisIndex: yAxes.length > 1 ? i : 0,
-      data: history.map((h) => +h[keys[i]].toFixed(1))
+      data: []
     }))
   };
+}
+
+function safeGaugeVal(value) {
+  return Number.isFinite(value) ? +value.toFixed(1) : 0;
 }
 
 export function updateTrendsAndJournal(alarms) {
@@ -180,46 +221,26 @@ export function updateTrendsAndJournal(alarms) {
   }
   if (charts.length < 5) return;
 
-  charts[0].setOption(
-    gaugeOption('Net power', Math.max(0, R.net), 500, 'MW', [
-      [0.85, '#233344'],
-      [1, 'rgba(39, 174, 96, 0.35)']
-    ])
-  );
-  charts[1].setOption(
-    gaugeOption('Efficiency (LHV)', R.eff * 100, 70, '%', [
-      [0.5, '#233344'],
-      [0.82, 'rgba(26, 188, 156, 0.35)'],
-      [1, 'rgba(39, 174, 96, 0.45)']
-    ])
-  );
-  charts[2].setOption(
-    gaugeOption('Backpressure', R.p, 60, 'kPa', [
-      [25 / 60, 'rgba(26, 188, 156, 0.25)'],
-      [50 / 60, 'rgba(243, 156, 18, 0.42)'],
-      [1, 'rgba(239, 68, 68, 0.55)']
-    ])
-  );
+  charts[0].setOption({ series: [{ data: [{ value: safeGaugeVal(Math.max(0, R.net)), name: 'Net power' }] }] });
+  charts[1].setOption({ series: [{ data: [{ value: safeGaugeVal(R.eff * 100), name: 'Efficiency (LHV)' }] }] });
+  charts[2].setOption({ series: [{ data: [{ value: safeGaugeVal(R.p), name: 'Backpressure' }] }] });
 
-  charts[3].setOption(
-    trendOption(
-      ['Net MW', 'GT MW', 'ST MW'],
-      ['net', 'gt', 'st'],
-      [{ type: 'value', name: '' }],
-      ['#1abc9c', '#f39c12', '#27ae60']
-    )
-  );
-  charts[4].setOption(
-    trendOption(
-      ['Efficiency %', 'Backpressure kPa'],
-      ['e', 'p'],
-      [
-        { type: 'value', scale: true },
-        { type: 'value', scale: true }
-      ],
-      ['#1abc9c', '#f39c12']
-    )
-  );
+  const labels = history.map((h) => h.t);
+  charts[3].setOption({
+    xAxis: { data: labels },
+    series: [
+      { data: history.map((h) => +h.net.toFixed(1)) },
+      { data: history.map((h) => +h.gt.toFixed(1)) },
+      { data: history.map((h) => +h.st.toFixed(1)) }
+    ]
+  });
+  charts[4].setOption({
+    xAxis: { data: labels },
+    series: [
+      { data: history.map((h) => +h.e.toFixed(1)) },
+      { data: history.map((h) => +h.p.toFixed(1)) }
+    ]
+  });
 }
 
 export function clearTrends() {

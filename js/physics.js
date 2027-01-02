@@ -112,7 +112,7 @@ export function solve() {
       : 0;
 
   const tex = run ? (on ? 610 + 0.6 * (ti - 15) - 60 * (1 - L) ** 2 : 380) : S.ta;
-  const tfire = tex + (duct ? (duct * 5e4) / (mex * 1.15) : 0);
+  const tfire = tex + (duct && mex > 0 ? (duct * 5e4) / (mex * 1.15) : 0);
   const Q = ((mex * 1.1 * Math.max(0, tfire - 90)) / 1000) * (O ? O.warm : 1);
 
   const m = [Q * 0.21, Q * 0.05, Q * 0.04];
@@ -252,7 +252,8 @@ export function getAlarms() {
       severity: note.startsWith('Trips reset') ? 'info' : 'warn'
     });
   }
-  return alarms;
+  const order = { crit: 0, warn: 1, info: 2 };
+  return alarms.sort((a, b) => (order[a.severity] ?? 3) - (order[b.severity] ?? 3));
 }
 
 export function getPlantStatus() {
@@ -335,6 +336,13 @@ export const OPERATOR_ACTIONS = [
   ],
   ['stl', 'Load steam turbine and close bypass', () => need(done('gcb2'), 'ST not synchronized'), () => {}]
 ];
+
+export function isOperatorActionReady(key) {
+  const O = sim.O;
+  if (!O || sim.trip.gt || O.done[key]) return false;
+  const action = OPERATOR_ACTIONS.find((a) => a[0] === key);
+  return action ? !action[2]() : false;
+}
 
 export function say(msg) {
   if (sim.O) sim.O.log = msg;

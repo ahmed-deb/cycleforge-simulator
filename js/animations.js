@@ -34,6 +34,7 @@ const accModalFanAngle = { value: 0 };
 let needleAngle = 0;
 let needleVel = 0;
 let openModalKey = '';
+let wasTripped = false;
 
 const hasGsap = () => typeof window !== 'undefined' && Boolean(window.gsap);
 
@@ -103,7 +104,8 @@ function animateFrame(now) {
     const stSpeed = !trip.st && (R.st > 0 || (O && O.srpm > 0))
       ? (O ? O.srpm / 3000 : cl(R.st / 120, 0.4, 1.3))
       : 0;
-    const accSpeed = S.fans > 0 ? cl((S.spd / 100) * (S.fans / 30), 0.15, 1.5) : 0;
+    const accSpeed =
+      S.fans > 0 && (!O || O.done.vac) ? cl((S.spd / 100) * (S.fans / 30), 0.15, 1.5) : 0;
     const fwpSpeed = !T.pump && !trip.gt && R.steam > 0 ? 1 : 0;
 
     rotorAngles.gt = (rotorAngles.gt + gtSpeed * 180 * dt) % 360;
@@ -131,7 +133,7 @@ function animateFrame(now) {
     setRot('acc-fan-r', rotorAngles.accR);
 
     // ACC modal fans (all active cells out of 30)
-    if (openModalKey === 'acc' && S.fans > 0) {
+    if (openModalKey === 'acc' && S.fans > 0 && (!O || O.done.vac)) {
       accModalFanAngle.value = (accModalFanAngle.value + (S.spd / 100) * 320 * dt) % 360;
       const rotStr = `rotate(${accModalFanAngle.value.toFixed(1)}deg)`;
       for (let i = 0; i < S.fans; i++) {
@@ -231,8 +233,8 @@ export function syncStateAnimations() {
     for (let i = 0; i < 3; i++) {
       const rect = document.getElementById(`pid-drum-water-${i}`);
       const surf = document.getElementById(`pid-drum-surf-${i}`);
-      const h = cl(22 + lvl[i] / 20, 2, 42);
-      const y = 113 - h;
+      const h = cl(20 + lvl[i] / 22, 2, 38);
+      const y = 112 - h;
       const color = lvl[i] < -300 ? '#ef4444' : Math.abs(lvl[i]) > 200 ? '#f39c12' : '#1abc9c';
       if (rect) {
         if (gs && !reduced) {
@@ -291,13 +293,13 @@ export function syncStateAnimations() {
     }
   });
 
-  // Update status pill emphasis on trip
+  // Update status pill emphasis only when transitioning into a trip state
+  const isTripped = Boolean(trip.gt || trip.st);
   const pill = document.getElementById('pill');
-  if (pill && gs && !reduced) {
-    if (trip.gt || trip.st) {
-      gs.fromTo(pill, { scale: 1.06 }, { scale: 1, duration: 0.28, ease: 'power2.out', overwrite: 'auto' });
-    }
+  if (pill && gs && !reduced && isTripped && !wasTripped) {
+    gs.fromTo(pill, { scale: 1.06 }, { scale: 1, duration: 0.28, ease: 'power2.out', overwrite: 'auto' });
   }
+  wasTripped = isTripped;
 }
 
 export function animateModalOpen(dialogEl) {

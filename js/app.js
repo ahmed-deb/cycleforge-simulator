@@ -21,6 +21,7 @@ import {
   startOperatorMode,
   stopOperatorMode,
   handleOperatorCommand,
+  isOperatorActionReady,
   tickOperatorSecond,
   tickSynchroscopePhase
 } from './physics.js';
@@ -141,7 +142,7 @@ function buildControls() {
     if (target.dataset && target.dataset.t) {
       T[target.dataset.t] = target.checked;
     } else if (target.id === 'fuel') {
-      S.load = loadForFuel(+target.value);
+      if (!sim.trip.gt) S.load = loadForFuel(+target.value);
     } else if (target.id && target.id in S) {
       S[target.id] = +target.value;
     }
@@ -168,8 +169,11 @@ function updateControls() {
     const val = key === 'fuel' ? +R.fuel.toFixed(1) : S[key];
     const input = document.getElementById(key);
     const out = document.getElementById(`v_${key}`);
-    if (input && (key !== 'fuel' || R.gt > 0)) input.value = String(val);
-    if (out) out.textContent = key === 'gf' ? f(val, 2) : key === 'df' ? f(val, 2) : String(val);
+    if (input) input.value = String(val);
+    if (out) {
+      out.textContent =
+        key === 'gf' || key === 'df' ? f(val, 2) : key === 'fuel' ? f(val, 1) : String(val);
+    }
   }
 
   for (const key of ['gcbGT', 'gcbST']) {
@@ -178,6 +182,7 @@ function updateControls() {
     const isClosed = T[key];
     const unitTripped = trip[key === 'gcbGT' ? 'gt' : 'st'];
     btn.textContent = `${isClosed ? 'Open' : 'Close'} ${key === 'gcbGT' ? 'GT' : 'ST'} breaker`;
+    btn.setAttribute('aria-pressed', String(isClosed));
     btn.className = isClosed
       ? 'btn-breaker-closed'
       : !unitTripped && isSyncWindowOk()
@@ -185,9 +190,11 @@ function updateControls() {
         : 'btn-breaker-open';
   }
 
-  document.querySelectorAll('[data-t="pump"]').forEach((c) => {
-    c.checked = T.pump;
-  });
+  for (const key of Object.keys(TOGGLES)) {
+    document.querySelectorAll(`[data-t="${key}"]`).forEach((c) => {
+      c.checked = Boolean(T[key]);
+    });
+  }
 
   const syncEl = document.getElementById('sync-readout');
   if (syncEl) {
@@ -236,11 +243,8 @@ function renderOperatorUi() {
   op.hidden = !O;
 
   if (toggleBtn) {
-    if (O) {
-      toggleBtn.textContent = 'Leave operator mode';
-      toggleBtn.dataset.o = 'stop';
-      toggleBtn.className = 'btn-ghost';
-    } else {
+    toggleBtn.hidden = Boolean(O);
+    if (!O) {
       toggleBtn.textContent = 'Operator mode: start from cold';
       toggleBtn.dataset.o = 'start';
       toggleBtn.className = 'btn-primary-op';
@@ -337,7 +341,12 @@ function updateOperatorStats() {
 
   OPERATOR_ACTIONS.forEach(([key]) => {
     const btn = document.querySelector(`#op [data-o="${key}"]`);
-    if (btn) btn.classList.toggle('is-done', Boolean(O.done[key]));
+    if (!btn) return;
+    const isDone = Boolean(O.done[key]);
+    const isReady = isOperatorActionReady(key);
+    btn.classList.toggle('is-done', isDone);
+    btn.classList.toggle('is-next', isReady);
+    btn.classList.toggle('is-locked', !isDone && !isReady);
   });
 }
 
@@ -378,12 +387,13 @@ function openEquipmentModal(nodeId) {
 function draw() {
   updateKpiGrid();
   updateControls();
-  updateAlarmsBanner();
+  const alarms = updateAlarmsBanner() || [];
   updateStatusPill();
   updatePfd();
   if (sim.O) updateOperatorStats();
   if (openModalKey) updateModalInPlace(openModalKey);
   syncStateAnimations();
+  return alarms;
 }
 
 function bindGlobalEvents() {
@@ -504,9 +514,9 @@ function boot() {
   bindGlobalEvents();
 
   step();
-  draw();
+  const initialAlarms = draw();
   initCharts();
-  updateTrendsAndJournal(getAlarms());
+  updateTrendsAndJournal(initialAlarms);
   startAnimationLoop();
 
   // 100 ms synchroscope phase slip integrator
@@ -518,8 +528,8 @@ function boot() {
   setInterval(() => {
     if (sim.O) tickOperatorSecond();
     step();
-    draw();
-    updateTrendsAndJournal(getAlarms());
+    const alarms = draw();
+    updateTrendsAndJournal(alarms);
   }, 1000);
 }
 

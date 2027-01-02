@@ -195,6 +195,7 @@ export function getFlowSpeeds() {
 export function updatePfd() {
   const { R, trip, lvl } = sim;
   const labels = {
+    filter: `${f(0.9 * (R.mex / 650) ** 2, 2)} kPa`,
     gt: `${f(R.air)} kg/s`,
     gt2: `${f(R.fuel, 1)} kg/s fuel`,
     gt3: `${f(R.tex)} °C`,
@@ -202,6 +203,8 @@ export function updatePfd() {
     stack: `${f(R.stack)} °C`,
     st: `${f(R.st)} MW`,
     acc: `${f(R.p, 1)} kPa`,
+    tank: `${f(R.tc, 1)} °C`,
+    cw: sim.O && !sim.O.done.cw ? 'Stby' : 'Run',
     gen: `${f(R.gt)} MW`,
     gen2: `${f(R.st)} MW`,
     gcb: T.gcbGT ? 'Closed' : 'Open',
@@ -209,7 +212,9 @@ export function updatePfd() {
     hv: `${f(R.net)} MW`,
     chiller: `${f(R.ti)} °C`,
     uat: `${f(R.aux, 1)} MW`,
-    fwp: T.pump ? 'Fault' : R.steam > 0 ? 'Run' : 'Stby',
+    mv: sim.O && !sim.O.done.aux ? 'Off' : '6.6 kV',
+    ups: '220 V DC',
+    fwp: T.pump ? 'Fault' : sim.O && !sim.O.done.fw ? 'Stby' : R.steam > 0 ? 'Run' : 'Stby',
     da: `${f(R.hp, 1)} MPa`
   };
 
@@ -291,7 +296,7 @@ const vv = (x, y, tag, on, id = '') =>
 const pu = (x, y, tag, on, id = '') =>
   `<g${id ? ` id="${id}"` : ''} class="pid-pump ${on ? 'is-run' : 'is-stop'}">` +
   `<circle cx="${x}" cy="${y}" r="13"/>` +
-  `<path d="M${x - 6} ${y - 9}L${x + 11} ${y}L${x - 6} ${y + 9}" fill="none" stroke="currentColor" stroke-width="1.3"/></g>` +
+  `<path class="pid-pump-impeller" d="M${x - 6} ${y - 9}L${x + 11} ${y}L${x - 6} ${y + 9}" fill="none" stroke-width="1.4"/></g>` +
   tx(x, y + 26, tag, 9);
 
 const it = (x, y, tag, val, valId = '') =>
@@ -381,14 +386,14 @@ export function mHR() {
       ['HP', 'IP', 'LP']
         .map((n, i) => {
           const x = [205, 385, 655][i];
-          const h = cl(22 + lvl[i] / 20, 2, 42);
+          const h = cl(20 + lvl[i] / 22, 2, 38);
           const color = lvl[i] < -300 ? '#ef4444' : Math.abs(lvl[i]) > 200 ? '#f39c12' : '#1abc9c';
           return (
             `<rect x="${x - 52}" y="70" width="104" height="44" rx="22" fill="#0d1720" stroke="#94a3b8" stroke-width="1.6"/>` +
             `<clipPath id="clip-drum-${i}"><rect x="${x - 50}" y="72" width="100" height="40" rx="20"/></clipPath>` +
             `<g clip-path="url(#clip-drum-${i})">` +
-            `<rect id="pid-drum-water-${i}" x="${x - 50}" y="${113 - h}" width="100" height="${h}" fill="${color}" opacity="0.62"/>` +
-            `<line id="pid-drum-surf-${i}" x1="${x - 50}" y1="${113 - h}" x2="${x + 50}" y2="${113 - h}" stroke="#e2e8f0" stroke-width="1.4" opacity="0.8"/>` +
+            `<rect id="pid-drum-water-${i}" x="${x - 50}" y="${112 - h}" width="100" height="${h}" fill="${color}" opacity="0.62"/>` +
+            `<line id="pid-drum-surf-${i}" x1="${x - 50}" y1="${112 - h}" x2="${x + 50}" y2="${112 - h}" stroke="#e2e8f0" stroke-width="1.4" opacity="0.8"/>` +
             `</g>` +
             tx(x, 96, `${n} drum`, 10) +
             ln(`M${x} 114V200`, 'water', `pid-hr-w-${i}`, pm) +
@@ -399,7 +404,7 @@ export function mHR() {
           );
         })
         .join('') +
-      it(120, 30, 'TT-201', `${f(R.mst)} °C`, 'pv-tt201') +
+      it(56, 30, 'TT-201', `${f(R.mst)} °C`, 'pv-tt201') +
       it(315, 30, 'PT-201', `${f(R.hp, 1)} MPa`, 'pv-pt201') +
       it(495, 30, 'FT-201', `${f(R.steam)} kg/s`, 'pv-ft201') +
       it(40, 230, 'TT-202', `${f(R.tfire)} °C`, 'pv-tt202') +
@@ -439,7 +444,7 @@ export function mST() {
       it(45, 45, 'PT-301', `${f(R.hp, 1)} MPa`, 'pv-pt301') +
       it(125, 45, 'TT-301', `${f(R.mst)} °C`, 'pv-tt301') +
       it(660, 45, 'JT-302', `${f(R.st, 1)} MW`, 'pv-jt302') +
-      it(760, 150, 'ST-301', on ? `${f(S.gf * 60)} rpm` : '0 rpm', 'pv-st301') +
+      it(760, 150, 'ST-301', `${f(sim.O ? sim.O.srpm : on ? S.gf * 60 : 0)} rpm`, 'pv-st301') +
       it(510, 320, 'PT-304', `${f(R.p, 1)} kPa`, 'pv-pt304')
   );
 }
@@ -477,12 +482,12 @@ export function mAC() {
         .join('') +
       ln('M65 150V290H360', 'water', 'pid-ac-cond', R.steam > 0) +
       bx(360, 260, 130, 60, 'TK-401 condensate') +
-      ln('M490 290H720', 'water', 'pid-ac-cep', R.steam > 0) +
-      pu(580, 290, 'CEP-401A', R.steam > 0, 'pid-cep-401a') +
+      ln('M490 290H720', 'water', 'pid-ac-cep', R.steam > 0 || Boolean(sim.O && sim.O.done.cw)) +
+      pu(580, 290, 'CEP-401A', sim.O ? Boolean(sim.O.done.cw) : R.steam > 0, 'pid-cep-401a') +
       pu(640, 330, 'CEP-401B stby', false, 'pid-cep-401b') +
       tx(766, 294, 'To DA-201 →', 10) +
-      ln('M840 40V250', 'steam', 'pid-ac-vac', !T.vac) +
-      pu(840, 265, 'VP-401 vac', !T.vac, 'pid-vp-401') +
+      ln('M840 40V250', 'steam', 'pid-ac-vac', !T.vac && (!sim.O || Boolean(sim.O.done.vac))) +
+      pu(840, 265, 'VP-401 vac', !T.vac && (!sim.O || Boolean(sim.O.done.vac)), 'pid-vp-401') +
       it(230, 230, 'PT-401', `${f(R.p, 1)} kPa`, 'pv-pt401') +
       it(320, 330, 'TT-402', `${f(R.tc, 1)} °C`, 'pv-tt402') +
       it(110, 330, 'TT-403', `${S.ta} °C amb`, 'pv-tt403') +
@@ -499,13 +504,13 @@ export function mEL() {
     ln('M40 30H860', 'elec', 'pid-el-bus', true) +
       tx(102, 20, '400 kV bus', 10) +
       [
-        [200, 'T1 GSU', '52G1', 'G1', T.gcbGT, R.gt, 19, 'pid-el-gt', 'pid-52g1', 'pv-el-gt'],
-        [650, 'T2 GSU', '52G2', 'G2', T.gcbST, R.st, 15.75, 'pid-el-st', 'pid-52g2', 'pv-el-st']
+        [200, 'T1 GSU', '52G1', 'G1', T.gcbGT, R.gt, 19, 'pid-el-gt', 'pid-52g1', 'pid-52h1', 'pv-el-gt'],
+        [650, 'T2 GSU', '52G2', 'G2', T.gcbST, R.st, 15.75, 'pid-el-st', 'pid-52g2', 'pid-52h2', 'pv-el-st']
       ]
         .map(
-          ([x, t, b, g, c, p, kv, lineId, brkId, valId]) =>
+          ([x, t, b, g, c, p, kv, lineId, brkId, hvBrkId, valId]) =>
             ln(`M${x} 30V285`, 'elec', lineId, c && p > 0) +
-            br(x, 55, '52H', true) +
+            br(x, 55, '52H', !sim.O || Boolean(sim.O.done.aux), hvBrkId) +
             tr(x, 110, t) +
             br(x, 200, b, c, brkId) +
             gn(x, 300, g) +
@@ -514,9 +519,9 @@ export function mEL() {
             ln(`M${x - 45} 300H${x - 20}`, 'elec', '', true)
         )
         .join('') +
-      ln('M200 165H360V220M300 250H580', 'elec', 'pid-el-mv', true) +
+      ln('M200 165H360V220M300 250H580', 'elec', 'pid-el-mv', !sim.O || Boolean(sim.O.done.aux)) +
       tr(360, 205, 'UAT') +
-      br(360, 240, '52A', true) +
+      br(360, 240, '52A', !sim.O || Boolean(sim.O.done.aux), 'pid-52a') +
       tx(512, 243, '6.6 kV MV bus', 9.5) +
       ln('M450 250V330H580', 'elec', 'pid-el-lv', true) +
       tr(450, 285, 'LVT') +
@@ -605,7 +610,7 @@ export function updateModalInPlace(mKey) {
     setVal('pv-pt301', `${f(R.hp, 1)} MPa`);
     setVal('pv-tt301', `${f(R.mst)} °C`);
     setVal('pv-jt302', `${f(R.st, 1)} MW`);
-    setVal('pv-st301', on ? `${f(S.gf * 60)} rpm` : '0 rpm');
+    setVal('pv-st301', `${f(sim.O ? sim.O.srpm : on ? S.gf * 60 : 0)} rpm`);
     setVal('pv-pt304', `${f(R.p, 1)} kPa`);
     setCls('pid-st-main', 'off', !on);
     setCls('pid-st-shaft', 'off', !on);
@@ -628,12 +633,14 @@ export function updateModalInPlace(mKey) {
     setVal('pv-jt405', `${f(R.fan, 1)} MW`);
     setCls('pid-ac-hdr', 'off', R.steam <= 0);
     setCls('pid-ac-cond', 'off', R.steam <= 0);
-    setCls('pid-ac-cep', 'off', R.steam <= 0);
-    setCls('pid-cep-401a', 'is-run', R.steam > 0);
-    setCls('pid-cep-401a', 'is-stop', R.steam <= 0);
-    setCls('pid-ac-vac', 'off', T.vac);
-    setCls('pid-vp-401', 'is-run', !T.vac);
-    setCls('pid-vp-401', 'is-stop', T.vac);
+    const cepOn = sim.O ? Boolean(sim.O.done.cw) : R.steam > 0;
+    const vacOn = !T.vac && (!sim.O || Boolean(sim.O.done.vac));
+    setCls('pid-ac-cep', 'off', !(R.steam > 0 || (sim.O && sim.O.done.cw)));
+    setCls('pid-cep-401a', 'is-run', cepOn);
+    setCls('pid-cep-401a', 'is-stop', !cepOn);
+    setCls('pid-ac-vac', 'off', !vacOn);
+    setCls('pid-vp-401', 'is-run', vacOn);
+    setCls('pid-vp-401', 'is-stop', !vacOn);
     for (let idx = 0; idx < 30; idx++) {
       const fanG = document.getElementById(`pid-fan-${idx}`);
       if (!fanG) continue;
@@ -661,10 +668,18 @@ export function updateModalInPlace(mKey) {
     setVal('pv-pha25', `${f(S.ph)}°`);
     setVal('pv-vdt25', `${f(S.dv, 1)} %`);
     setVal('pv-jt502', `${f(R.aux, 1)} MW`);
+    const auxOn = !sim.O || Boolean(sim.O.done.aux);
     setCls('pid-52g1', 'is-closed', T.gcbGT);
     setCls('pid-52g1', 'is-open', !T.gcbGT);
     setCls('pid-52g2', 'is-closed', T.gcbST);
     setCls('pid-52g2', 'is-open', !T.gcbST);
+    setCls('pid-52h1', 'is-closed', auxOn);
+    setCls('pid-52h1', 'is-open', !auxOn);
+    setCls('pid-52h2', 'is-closed', auxOn);
+    setCls('pid-52h2', 'is-open', !auxOn);
+    setCls('pid-52a', 'is-closed', auxOn);
+    setCls('pid-52a', 'is-open', !auxOn);
+    setCls('pid-el-mv', 'off', !auxOn);
     setCls('pid-el-gt', 'off', !(T.gcbGT && R.gt > 0));
     setCls('pid-el-st', 'off', !(T.gcbST && R.st > 0));
     const ok = isSyncWindowOk();
